@@ -2,16 +2,17 @@
 //  SHOUTApp.swift
 //  SHOUT
 //
-//  Created by Alex Goff on 21/02/2026.
-//
 
-import SwiftUI
+internal import SwiftUI
 
 @main
 struct SHOUTApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        // Empty — all UI is driven by AppDelegate (menu bar + preferences window)
+        Settings {
+            EmptyView()
         }
     }
 }
