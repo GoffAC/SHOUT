@@ -9,10 +9,21 @@ internal import SwiftUI
 
 struct AddPresetSheet: View {
     @Environment(\.dismiss) private var dismiss
+    
+    let initialPreset: Preset?
     let onSave: (Preset) -> Void
+    let onDelete: (() -> Void)?
 
-    @State private var name: String = ""
-    @State private var systemPrompt: String = ""
+    @State private var name: String
+    @State private var systemPrompt: String
+    
+    init(initialPreset: Preset? = nil, onSave: @escaping (Preset) -> Void, onDelete: (() -> Void)? = nil) {
+        self.initialPreset = initialPreset
+        self.onSave = onSave
+        self.onDelete = onDelete
+        _name = State(initialValue: initialPreset?.name ?? "")
+        _systemPrompt = State(initialValue: initialPreset?.systemPrompt ?? "")
+    }
 
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty &&
@@ -21,7 +32,7 @@ struct AddPresetSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("New Preset")
+            Text(initialPreset == nil ? "New Preset" : "Edit Preset")
                 .font(.headline)
 
             VStack(alignment: .leading, spacing: 6) {
@@ -42,15 +53,28 @@ struct AddPresetSheet: View {
             }
 
             HStack {
+                if initialPreset != nil {
+                    Button(role: .destructive) {
+                        onDelete?()
+                        dismiss()
+                    } label: {
+                        Text("Delete")
+                    }
+                }
+                
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
                 Button("Save") {
-                    let preset = Preset(
-                        name: name.trimmingCharacters(in: .whitespaces),
-                        systemPrompt: systemPrompt.trimmingCharacters(in: .whitespaces),
-                        sortOrder: 0   // PresetStore assigns final sort order
+                    var preset = initialPreset ?? Preset(
+                        name: "",
+                        systemPrompt: "",
+                        sortOrder: 0
                     )
+                    
+                    preset.name = name.trimmingCharacters(in: .whitespaces)
+                    preset.systemPrompt = systemPrompt.trimmingCharacters(in: .whitespaces)
+                    
                     onSave(preset)
                     dismiss()
                 }

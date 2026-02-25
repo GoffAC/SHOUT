@@ -42,11 +42,6 @@ enum TranscriptionError: LocalizedError {
 final class WhisperTranscriptionService: TranscriptionService {
 
     func transcribe(audioURL: URL, language: String) async throws -> String {
-        defer {
-            try? FileManager.default.removeItem(at: audioURL)
-            tsLogger.debug("Deleted temp audio file: \(audioURL.lastPathComponent)")
-        }
-
         guard let apiKey = AppSettings.shared.openAIKey else {
             throw TranscriptionError.missingAPIKey
         }

@@ -37,6 +37,9 @@ final class AppState {
     // Set by hotkey callback before any window is shown
     var pendingFrontmostApp: NSRunningApplication? = nil
     var pendingQuickAudioURL: URL? = nil
+    var lastAudioURL: URL? = nil
+    var canRetry: Bool = false
+    private var dismissTask: Task<Void, Never>? = nil
 
     // MARK: - Services
 
@@ -67,6 +70,10 @@ final class AppState {
         stateLogger.info("activateQuickMode")
         waveformSamples = Array(repeating: 0, count: 60)
         errorMessage = nil
+        canRetry = false
+        lastAudioURL = nil
+        dismissTask?.cancel()
+        dismissTask = nil
         mode = .recordingQuick
         overlayWindowController.show()
 
@@ -96,9 +103,11 @@ final class AppState {
 
         guard let url = audioURL else {
             stateLogger.error("No audio URL from recorder")
-            finishQuickMode(error: "Recording failed.")
+            finishQuickMode(error: "Recording failed.", delay: 2.0)
             return
         }
+        
+        lastAudioURL = url
 
         let targetApp = pendingFrontmostApp
 
@@ -124,24 +133,59 @@ final class AppState {
             if let app = targetApp {
                 PasteSimulator.paste(into: app)
             }
+            
+            // Clean up the temp audio file after success
+            if let audioURL = lastAudioURL {
+                try? FileManager.default.removeItem(at: audioURL)
+            }
+            lastAudioURL = nil
 
         } catch {
             stateLogger.error("Transcription failed: \(error)")
-            finishQuickMode(error: error.localizedDescription)
+            if let urlError = error as? URLError, urlError.code == .timedOut {
+                canRetry = true
+                finishQuickMode(error: "Request timed out.", delay: 10.0)
+            } else {
+                finishQuickMode(error: error.localizedDescription, delay: 2.0)
+            }
         }
     }
 
-    private func finishQuickMode(error: String) {
+    private func finishQuickMode(error: String, delay: TimeInterval = 2.0) {
         errorMessage = error
         mode = .idle
-        scheduleOverlayDismiss()
+        scheduleOverlayDismiss(delay: delay)
     }
 
-    private func scheduleOverlayDismiss() {
-        // Show error briefly then hide
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            self?.overlayWindowController.hide()
-            self?.errorMessage = nil
+    private func scheduleOverlayDismiss(delay: TimeInterval = 2.0) {
+        dismissTask?.cancel()
+        dismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            
+            self.overlayWindowController.hide()
+            self.errorMessage = nil
+            self.canRetry = false
+            
+            // Cleanup on dismiss
+            if let url = self.lastAudioURL {
+                try? FileManager.default.removeItem(at: url)
+                self.lastAudioURL = nil
+            }
+        }
+    }
+    
+    func retryTranscription() {
+        guard canRetry, let url = lastAudioURL else { return }
+        
+        dismissTask?.cancel()
+        dismissTask = nil
+        canRetry = false
+        errorMessage = nil
+        mode = .processingQuick
+        
+        Task {
+            await stopQuickRecording()
         }
     }
 
@@ -152,6 +196,10 @@ final class AppState {
         stateLogger.info("activateTransformMode")
         waveformSamples = Array(repeating: 0, count: 60)
         errorMessage = nil
+        canRetry = false
+        lastAudioURL = nil
+        dismissTask?.cancel()
+        dismissTask = nil
         transcribedText = ""
         transformOutput = ""
         mode = .recordingTransform
@@ -187,6 +235,8 @@ final class AppState {
             mode = .idle
             return
         }
+        
+        lastAudioURL = url
 
         do {
             let text = try await transcriptionService.transcribe(
@@ -197,11 +247,26 @@ final class AppState {
             overlayWindowController.hide()
             mode = .transformWindowOpen
             transformWindowController.show()
+            
+            // Clean up the temp audio file after success
+            if let au = lastAudioURL {
+                try? FileManager.default.removeItem(at: au)
+            }
+            lastAudioURL = nil
+
         } catch {
             stateLogger.error("Transcription failed (transform): \(error)")
-            overlayWindowController.hide()
-            mode = .idle
-            errorMessage = error.localizedDescription
+            
+            if let urlError = error as? URLError, urlError.code == .timedOut {
+                canRetry = true
+                errorMessage = "Request timed out."
+                mode = .idle
+                scheduleOverlayDismiss(delay: 10.0)
+            } else {
+                errorMessage = error.localizedDescription
+                mode = .idle
+                scheduleOverlayDismiss(delay: 2.0)
+            }
         }
     }
 }
