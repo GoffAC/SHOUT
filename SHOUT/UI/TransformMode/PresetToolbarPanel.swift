@@ -11,6 +11,7 @@ struct PresetToolbarPanel: View {
     let presets: [Preset]
     let processingPresetID: UUID?
     let onApply: (Preset) -> Void
+    let onEdit: (Preset) -> Void
     let onDelete: (Preset) -> Void
     let onAdd: () -> Void
     let onMove: (IndexSet, Int) -> Void
@@ -31,6 +32,7 @@ struct PresetToolbarPanel: View {
                         preset: preset,
                         isProcessing: processingPresetID == preset.id,
                         onApply: { onApply(preset) },
+                        onEdit: { onEdit(preset) },
                         onDelete: { onDelete(preset) }
                     )
                     .listRowSeparator(.hidden)
@@ -67,28 +69,35 @@ private struct PresetButton: View {
     let preset: Preset
     let isProcessing: Bool
     let onApply: () -> Void
+    let onEdit: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
-        Button(action: onApply) {
-            HStack {
-                if isProcessing {
-                    ProgressView()
-                        .scaleEffect(0.65)
-                        .frame(width: 14, height: 14)
-                }
-                Text(preset.name)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        HStack {
+            if isProcessing {
+                ProgressView()
+                    .scaleEffect(0.65)
+                    .frame(width: 14, height: 14)
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 8)
-            .background(Color.accentColor.opacity(0.1))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            Text(preset.name)
+                .font(.system(size: 13, weight: .medium))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 8)
+        .background(Color.accentColor.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2, perform: onEdit)
+        .onTapGesture(count: 1, perform: onApply)
         .contextMenu {
+            Button("Edit \"\(preset.name)\"") {
+                onEdit()
+            }
+            
+            Divider()
+            
             Button(role: .destructive, action: onDelete) {
                 Text("Delete \"\(preset.name)\"")
             }

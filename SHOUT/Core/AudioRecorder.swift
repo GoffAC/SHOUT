@@ -24,7 +24,7 @@ final class AudioRecorder {
 
     // MARK: - Private state
 
-    private let engine = AVAudioEngine()
+    private var engine: AVAudioEngine?
     private var converter: AVAudioConverter?
     private var audioFile: AVAudioFile?
     private var outputURL: URL?
@@ -57,26 +57,37 @@ final class AudioRecorder {
             interleaved: false
         )!
 
-        // Source: whatever the hardware actually uses
-        let inputNode = engine.inputNode
+        // Initialize engine only when an active recording starts
+        let newEngine = AVAudioEngine()
+        let inputNode = newEngine.inputNode
         let hwFormat = inputNode.outputFormat(forBus: 0)
         arLogger.info("Hardware format: \(hwFormat.sampleRate) Hz, \(hwFormat.channelCount) ch")
 
         guard let conv = AVAudioConverter(from: hwFormat, to: targetFormat) else {
             throw RecorderError.converterSetupFailed
         }
-        converter = conv
 
-        audioFile = try AVAudioFile(forWriting: url, settings: targetFormat.settings)
-        outputURL = url
-        _isRecording = true
+        let newAudioFile = try AVAudioFile(forWriting: url, settings: targetFormat.settings)
 
         // Tap at the hardware format — never specify a different format here on macOS
         inputNode.installTap(onBus: 0, bufferSize: 4096, format: hwFormat) { [weak self] buffer, _ in
             self?.processTapBuffer(buffer, targetFormat: targetFormat)
         }
 
-        try engine.start()
+        do {
+            try newEngine.start()
+        } catch {
+            inputNode.removeTap(onBus: 0)
+            throw error
+        }
+        
+        // Only commit state variables upon complete success
+        self.engine = newEngine
+        self.converter = conv
+        self.audioFile = newAudioFile
+        self.outputURL = url
+        self._isRecording = true
+        
         arLogger.info("Recording started → \(url.lastPathComponent)")
         return url
     }
@@ -85,8 +96,10 @@ final class AudioRecorder {
         guard _isRecording else { return nil }
         _isRecording = false
 
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil // Triggers deallocation and releases the audio interface
+        
         audioFile = nil   // flushes + closes the file
         converter = nil
 

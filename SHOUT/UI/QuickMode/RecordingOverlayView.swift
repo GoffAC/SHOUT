@@ -64,6 +64,19 @@ struct RecordingOverlayView: View {
                         .font(.system(size: 12))
                         .lineLimit(2)
                         .foregroundStyle(.primary)
+                    
+                    if state.canRetry {
+                        Spacer()
+                        Button("Retry") {
+                            state.retryTranscription()
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.blue.opacity(0.8))
+                        .clipShape(Capsule())
+                        .font(.system(size: 11, weight: .semibold))
+                    }
                 }
             } else {
                 EmptyView()

@@ -11,6 +11,7 @@ struct TransformView: View {
     @Environment(AppState.self) private var state
     @State private var presetStore = PresetStore()
     @State private var showAddPreset = false
+    @State private var editingPreset: Preset? = nil
     @State private var isProcessing = false
     @State private var processingPresetID: UUID? = nil
 
@@ -28,8 +29,15 @@ struct TransformView: View {
                 presets: presetStore.presets,
                 processingPresetID: processingPresetID,
                 onApply: { preset in applyPreset(preset) },
+                onEdit: { preset in
+                    editingPreset = preset
+                    showAddPreset = true
+                },
                 onDelete: { preset in presetStore.delete(preset) },
-                onAdd: { showAddPreset = true },
+                onAdd: {
+                    editingPreset = nil
+                    showAddPreset = true
+                },
                 onMove: { from, to in presetStore.move(from: from, to: to) }
             )
             .frame(width: 148)
@@ -41,9 +49,23 @@ struct TransformView: View {
         }
         .frame(minWidth: 900, minHeight: 540)
         .sheet(isPresented: $showAddPreset) {
-            AddPresetSheet { newPreset in
-                presetStore.add(newPreset)
-            }
+            AddPresetSheet(
+                initialPreset: editingPreset,
+                onSave: { preset in
+                    if editingPreset != nil {
+                        presetStore.update(preset)
+                    } else {
+                        presetStore.add(preset)
+                    }
+                    editingPreset = nil
+                },
+                onDelete: {
+                    if let preset = editingPreset {
+                        presetStore.delete(preset)
+                    }
+                    editingPreset = nil
+                }
+            )
         }
         .environment(presetStore)
     }
